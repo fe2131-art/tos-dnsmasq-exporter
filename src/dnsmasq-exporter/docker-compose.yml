@@ -1,0 +1,141 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Dnsmasq Exporter 1.4.8 is a Prometheus
+    # exporter for Dnsmasq (the DNS/DHCP server
+    # in many routers and small networks): on
+    # every scrape it asks your Dnsmasq server
+    # for its cache statistics and serves them
+    # in Prometheus format at /metrics for your
+    # own Prometheus server to scrape. Packaged
+    # unmodified from the upstream author's own
+    # Docker Hub image
+    # ricardbejarano/dnsmasq_exporter:1.4.8,
+    # version-pinned for amd64 and arm64
+    # (verified from the Docker Hub API), not
+    # latest. One container; no database and no
+    # Dnsmasq server of its own: you need a
+    # Dnsmasq 2.69 or newer server of your own
+    # (for example on your router) and a
+    # Prometheus server to scrape this app.
+    # Licence: MIT (upstream LICENSE bundled
+    # verbatim as upstream-LICENSE.txt); the
+    # Dnsmasq and Prometheus names belong to
+    # their owners and are not used to endorse
+    # this package. The image is built FROM
+    # scratch (upstream Dockerfile at 1.4.8):
+    # only the exporter binary plus
+    # /etc/passwd and /etc/group, no shell or
+    # tools, so no wrapper can seed a config
+    # file into a TOS data folder and this
+    # package stores no data and mounts no
+    # volume.
+    image: ricardbejarano/dnsmasq_exporter:1.4.8
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # Metrics page: http://<NAS>:18976/metrics
+    # (9153 inside the container; only this one
+    # port is published). There is no landing
+    # page: / answers 404 (verified live).
+    # Point your Prometheus scrape job at the
+    # NAS address and this port.
+    # Authentication: NONE. Upstream has no
+    # login, no basic auth and no web
+    # configuration support (verified in the
+    # 1.4.8 source, which registers only
+    # /metrics): anyone who can reach the port
+    # can read every exported metric, which
+    # reveals your Dnsmasq cache size and
+    # hit/miss/insertion/eviction counters, and
+    # each scrape makes the exporter query your
+    # Dnsmasq server. The connection is plain
+    # HTTP. Keep this port on a trusted LAN
+    # only and never expose it to the internet
+    # or forward it through your router; if
+    # Prometheus runs elsewhere, reach the NAS
+    # over a VPN or your own authenticated
+    # HTTPS reverse proxy.
+    ports:
+      - "18976:9153"
+    # Configuration is environment variables
+    # only (upstream design; the scratch image
+    # has no shell, so no editable config file
+    # can be seeded into a data folder - the
+    # same measured limitation as the MongoDB
+    # and NGINX exporters).
+    # DNSMASQ_SERVERS below is a PLACEHOLDER:
+    # 127.0.0.1:53 is inside this container,
+    # where no Dnsmasq runs, so /metrics serves
+    # only the exporter's own Go runtime
+    # metrics and no dnsmasq_* metrics until an
+    # administrator edits DNSMASQ_SERVERS in
+    # the TOS Docker Manager / this compose
+    # file to their own Dnsmasq address and
+    # restarts the app. Use a comma-separated
+    # list of <address>:<port> pairs, for
+    # example DNSMASQ_SERVERS=192.168.1.1:53
+    # for a router, or
+    # 192.168.1.1:53,192.168.1.2:53 for two
+    # servers. If Dnsmasq runs on this NAS
+    # itself, use the NAS LAN address, not
+    # 127.0.0.1. No credential is involved:
+    # Dnsmasq statistics queries have no
+    # username or password, and the placeholder
+    # authenticates nowhere.
+    # EXPORTER_LISTEN_ADDR is set explicitly to
+    # 0.0.0.0:9153 (the image's own default;
+    # the bare binary defaults to
+    # 127.0.0.1:9153, which would not be
+    # reachable through the published port).
+    # Privacy: the DNSMASQ_SERVERS value is
+    # visible in the container configuration to
+    # NAS administrators; no data folder is
+    # used and nothing is stored.
+    # Third-party API disclosure: on every
+    # Prometheus scrape the exporter sends six
+    # DNS TXT queries in the CHAOS class
+    # (cachesize.bind, insertions.bind,
+    # evictions.bind, misses.bind, hits.bind
+    # and auth.bind) over UDP to each Dnsmasq
+    # server in DNSMASQ_SERVERS, and to nothing
+    # else. It makes no other third-party API
+    # calls and sends no analytics or
+    # telemetry. This is disclosed in the
+    # .lang in all 26 languages.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+      - EXPORTER_LISTEN_ADDR=0.0.0.0:9153
+      - DNSMASQ_SERVERS=127.0.0.1:53
+    # Runs as the unprivileged user 10000:10000
+    # from the start; no root phase. That is
+    # the upstream image's own USER
+    # (nobody:nobody, uid/gid 10000 in its
+    # /etc/passwd): the binary is
+    # world-executable, /etc/passwd and
+    # /etc/group are world-readable, it writes
+    # no files, and it listens on the
+    # unprivileged port 9153, so no root
+    # operation is needed. No privileged mode,
+    # host networking, devices or docker
+    # socket are needed.
+    user: "10000:10000"
+    # No healthcheck: the scratch image ships
+    # no shell, wget, curl or nc (verified
+    # live: exec of each fails), and the
+    # exporter binary has no probe mode - it
+    # ignores its arguments and starts the
+    # metrics server (1.4.8 source), so running
+    # it as a probe would try to bind the same
+    # port. A healthcheck_exemption is declared
+    # in the package specification instead, and
+    # service start was verified by the live
+    # boot check (/metrics answered HTTP 200
+    # with and without a reachable Dnsmasq
+    # server).
+
+x-app-meta:
+  web:
+    port: 18976
+    protocol: http
